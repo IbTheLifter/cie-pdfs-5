@@ -1,0 +1,40 @@
+name: Seed Official CIE PDFs Shard
+on:
+  push:
+    paths:
+      - 'shard_urls.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyMuPDF & httpx
+        run: pip install -q pymupdf httpx
+      - name: Download & Normalize Upright CIE PDFs at 10Gbps
+        run: python seed_shard.py
+      - name: Commit & Push Normalized PDFs in Safe Batches
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.compression 0
+          git config http.postBuffer 524288000
+          ls *.pdf > /tmp/all_pdfs.txt || true
+          total=$(wc -l < /tmp/all_pdfs.txt)
+          echo "Committing $total PDFs..."
+          split -l 350 /tmp/all_pdfs.txt /tmp/pdf_batch_
+          for bf in /tmp/pdf_batch_*; do
+            [ -f "$bf" ] || continue
+            xargs -a "$bf" git add -f --
+            if ! git diff --cached --quiet; then
+              git commit -m "Seed official upright CIE PDFs ($(basename $bf))"
+              git push origin main
+            fi
+          done
